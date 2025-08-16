@@ -2,8 +2,11 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useScroll, useTransform, useSpring } from "framer-motion";
 import { CookingPot, Utensils, Heart, ChefHat, Coffee, Apple, Cake, Lock, Mail, ArrowRight } from "lucide-react";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "../firebase/config"; // Assure-toi que ce chemin est correct
 
-// Composant pour les particules flottantes (réutilisé de la page d'accueil)
+// Composant pour les particules flottantes
 const FloatingParticles = () => {
   const particles = Array.from({ length: 15 }, (_, i) => ({
     id: i,
@@ -159,19 +162,49 @@ export default function SpectacularLogin() {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setSuccess(false);
 
-    // Simulation d'une connexion
     try {
-      // Ici, vous intégreriez votre logique d'authentification Firebase
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      // Authentification avec Firebase
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
 
-      // Simulation de succès
+      // Vérification dans la collection Firestore 'users'
+      const userDocRef = doc(db, "users", user.uid);
+      const userDoc = await getDoc(userDocRef);
+
+      if (!userDoc.exists()) {
+        throw new Error("user-not-found-in-firestore");
+      }
+
+      // Connexion réussie
       setSuccess(true);
       setTimeout(() => {
         navigate("/home");
       }, 1000);
     } catch (error) {
-      setError("Échec de la connexion. Vérifiez votre email ou mot de passe.");
+      // Gestion des erreurs
+      switch (error.code || error.message) {
+        case "auth/invalid-email":
+          setError("L'adresse email est invalide.");
+          break;
+        case "auth/user-disabled":
+          setError("Ce compte a été désactivé.");
+          break;
+        case "auth/user-not-found":
+        case "auth/wrong-password":
+          setError("Email ou mot de passe incorrect.");
+          break;
+        case "auth/too-many-requests":
+          setError("Trop de tentatives. Réessayez plus tard.");
+          break;
+        case "user-not-found-in-firestore":
+          setError("Utilisateur non trouvé dans la base de données.");
+          break;
+        default:
+          setError("Une erreur est survenue. Veuillez réessayer.");
+          console.error("Erreur de connexion:", error);
+      }
     } finally {
       setLoading(false);
     }
@@ -294,7 +327,7 @@ export default function SpectacularLogin() {
             {/* Message d'erreur */}
             {error && (
               <motion.div
-                className="mb-6 p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-center"
+                className="mb6- p4- bg-red-100 text-gray-800 border rounded-lg border-red-200 mb"
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
@@ -306,7 +339,7 @@ export default function SpectacularLogin() {
             {/* Message de succès */}
             {success && (
               <motion.div
-                className="mb-6 p-3 bg-green-50 border border-green-200 text-green-600 rounded-lg text-center"
+                className="mb-6 p-4 bg-green-100 border border-green-200 text-gray-800 rounded-lg"
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
@@ -314,7 +347,6 @@ export default function SpectacularLogin() {
                 Connexion réussie ! Redirection...
               </motion.div>
             )}
-
             {/* Formulaire */}
             <form onSubmit={handleSubmit} className="space-y-4">
               <AnimatedInput
